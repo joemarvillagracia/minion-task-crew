@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* ─── Light theme ────────────────────────────────────────────────────────────── */
+:root,
+.light {
+  --background: #fefce8;        /* warm yellow-50 */
+  --foreground: #1c1917;        /* stone-900 */
+
+  --card: #fef9c3;              /* yellow-100 */
+  --card-foreground: #1c1917;
+
+  --border: #fde047;            /* yellow-300 */
+  --input: #fef08a;             /* yellow-200 */
+  --ring: #ca8a04;              /* yellow-600 */
+
+  --primary: #ca8a04;           /* yellow-600 */
+  --primary-foreground: #ffffff;
+
+  --muted: #fef9c3;             /* yellow-100 */
+  --muted-foreground: #78716c;  /* stone-500 */
+
+  --accent: #fde68a;            /* yellow-200 */
+  --accent-foreground: #1c1917;
+
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+}
+
+/* ─── Dark theme (default) — deep dark + amber/yellow accents ────────────────── */
+.dark {
+  --background: #0c0a09;        /* stone-950 — near black with warm tint */
+  --foreground: #fef9c3;        /* yellow-100 — warm off-white text */
+
+  --card: #1c1917;              /* stone-900 */
+  --card-foreground: #fef9c3;
+
+  --border: #44403c;            /* stone-700 */
+  --input: #292524;             /* stone-800 */
+  --ring: #fbbf24;              /* amber-400 */
+
+  --primary: #fbbf24;           /* amber-400 — main yellow accent */
+  --primary-foreground: #0c0a09;
+
+  --muted: #1c1917;             /* stone-900 */
+  --muted-foreground: #a8a29e;  /* stone-400 */
+
+  --accent: #292524;            /* stone-800 */
+  --accent-foreground: #fef9c3;
+
+  --destructive: #f87171;       /* red-400 */
+  --destructive-foreground: #0c0a09;
+}
+
+/* ─── Tailwind v4 theme mapping ──────────────────────────────────────────────── */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* ─── Base styles ────────────────────────────────────────────────────────────── */
+* {
+  border-color: var(--border);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* ─── Scrollbar styling (dark theme) ────────────────────────────────────────── */
+.dark ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.dark ::-webkit-scrollbar-track {
+  background: var(--background);
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
