@@ -22,7 +22,7 @@ function MoonIcon() {
 }
 
 export function ThemeToggle() {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, mounted, toggleTheme } = useTheme();
   const isDark = theme === "dark";
 
   return (
@@ -31,10 +31,9 @@ export function ThemeToggle() {
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
       className="rounded-md p-1.5 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-      suppressHydrationWarning
     >
-      {/* suppressHydrationWarning on the button handles the SSR/client icon mismatch */}
-      {isDark ? <SunIcon /> : <MoonIcon />}
+      {/* Only render the icon after mount to avoid SSR/client theme mismatch */}
+      {mounted ? (isDark ? <SunIcon /> : <MoonIcon />) : <MoonIcon />}
     </button>
   );
 }

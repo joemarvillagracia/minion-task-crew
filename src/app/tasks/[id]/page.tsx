@@ -4,6 +4,7 @@ import { useEffect, useState, use } from "react";
 import Link from "next/link";
 import type { YouTrackTask, TaskAnalysis, KanbanStage } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { getTaskStatus, getTaskTags, getTaskComments } from "@/lib/youtrack/youtrackService";
 
 const STAGE_COLORS: Record<KanbanStage, string> = {
   Backlog: "bg-zinc-500/20 text-zinc-300 border-zinc-500/30",
@@ -71,38 +72,75 @@ export default function TaskPage({ params }: { params: Promise<{ id: string }> }
   const { id } = use(params);
   const [task, setTask] = useState<YouTrackTask | null>(null);
   const [analysis, setAnalysis] = useState<TaskAnalysis | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [taskLoading, setTaskLoading] = useState(true);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [taskError, setTaskError] = useState("");
+  const [analysisError, setAnalysisError] = useState("");
   const [youtrackUrl, setYoutrackUrl] = useState("");
+  const [aiConfigured, setAiConfigured] = useState(true);
 
+  // Load task data and settings on mount
   useEffect(() => {
-    // Load YouTrack URL for deep link
+    // Fetch settings to get YouTrack URL and check AI config
     fetch("/api/settings")
       .then((r) => r.json())
-      .then((s) => { if (s?.youtrack_url) setYoutrackUrl(s.youtrack_url); })
+      .then((s) => {
+        if (s?.youtrack_url) setYoutrackUrl(s.youtrack_url);
+        // AI is configured if api key exists or provider is ollama
+        const hasAI = s?.ai_provider === "ollama" || !!s?.ai_api_key;
+        setAiConfigured(hasAI);
+      })
       .catch(() => {});
-  }, []);
+
+    // Fetch task directly from YouTrack via analyze endpoint (GET)
+    loadTask();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  async function loadTask() {
+    setTaskLoading(true);
+    setTaskError("");
+    try {
+      // Use the tasks API to get all tasks, then find this one
+      const res = await fetch("/api/tasks");
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to load task");
+      }
+      const data = await res.json();
+      const tasks: YouTrackTask[] = data.tasks ?? data;
+      const found = tasks.find((t) => t.idReadable === id || t.id === id);
+      if (found) {
+        setTask(found);
+      } else {
+        setTaskError(`Task ${id} not found`);
+      }
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setTaskLoading(false);
+    }
+  }
 
   async function runAnalysis() {
-    setLoading(true);
-    setError("");
+    setAnalysisLoading(true);
+    setAnalysisError("");
     try {
       const res = await fetch(`/api/analyze/${encodeURIComponent(id)}`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Analysis failed");
-      setTask(data.task);
+      if (data.task) setTask(data.task);
       setAnalysis(data.analysis);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
+      setAnalysisError(err instanceof Error ? err.message : "Unknown error");
     } finally {
-      setLoading(false);
+      setAnalysisLoading(false);
     }
   }
 
-  useEffect(() => {
-    runAnalysis();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  const status = task ? getTaskStatus(task) : "";
+  const tags = task ? getTaskTags(task) : [];
+  const comments = task?.comments ?? [];
 
   return (
     <div className="min-h-screen bg-background">
@@ -121,153 +159,226 @@ export default function TaskPage({ params }: { params: Promise<{ id: string }> }
       </header>
 
       <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">
-        {/* Task title */}
-        {task && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-mono text-muted-foreground">{task.idReadable || task.id}</span>
-              {youtrackUrl && (
-                <a
-                  href={`${youtrackUrl}/issue/${task.idReadable || task.id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-primary underline underline-offset-4 hover:text-primary/80"
-                >
-                  Open in YouTrack ↗
-                </a>
-              )}
-            </div>
-            <h1 className="text-xl font-bold leading-snug">{task.summary}</h1>
+
+        {/* Task loading */}
+        {taskLoading && (
+          <div className="flex items-center gap-3 text-sm text-muted-foreground">
+            <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            Loading task…
           </div>
         )}
 
-        {/* Loading */}
-        {loading && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 text-sm text-muted-foreground">
-              <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-              Analyzing task with AI…
-            </div>
-            {[...Array(6)].map((_, i) => (
-              <div key={i} className="h-24 rounded-lg bg-muted animate-pulse" />
-            ))}
-          </div>
-        )}
-
-        {/* Error */}
-        {error && !loading && (
+        {/* Task load error */}
+        {taskError && !taskLoading && (
           <div className="rounded-md bg-destructive/10 border border-destructive/20 px-4 py-3 text-sm text-destructive space-y-2">
-            <p><strong>Error:</strong> {error}</p>
-            <button
-              onClick={runAnalysis}
-              className="text-xs underline underline-offset-4"
-            >
-              Try again
-            </button>
+            <p><strong>Error:</strong> {taskError}</p>
+            <button onClick={loadTask} className="text-xs underline underline-offset-4">Try again</button>
           </div>
         )}
 
-        {/* Analysis */}
-        {analysis && !loading && (
-          <div className="space-y-4">
-            {/* Top badges row */}
-            <div className="flex flex-wrap gap-2 items-center">
-              <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${TYPE_COLORS[analysis.taskType] ?? "bg-muted text-muted-foreground"}`}>
-                {analysis.taskType}
-              </span>
-              <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${STAGE_COLORS[analysis.suggestedKanbanStage]}`}>
-                📍 {analysis.suggestedKanbanStage}
-              </span>
-              <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${ENV_COLORS[analysis.environmentMapping] ?? "bg-muted text-muted-foreground"}`}>
-                🌍 {analysis.environmentMapping}
-              </span>
-            </div>
-
-            {/* Summary */}
-            <SectionCard title="Summary">
-              <p className="text-sm leading-relaxed">{analysis.summary}</p>
-            </SectionCard>
-
-            {/* What needs to be done */}
-            <SectionCard title="What Needs to Be Done">
-              <BulletList items={analysis.whatNeedsToBeDone} />
-            </SectionCard>
-
-            {/* Step-by-step plan */}
-            <SectionCard title="Step-by-Step Plan">
-              <NumberedList items={analysis.stepByStepPlan} />
-            </SectionCard>
-
-            {/* Kanban + Environment side by side on desktop */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <SectionCard title="Suggested Kanban Stage">
-                <div className="space-y-1">
-                  <span className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-bold ${STAGE_COLORS[analysis.suggestedKanbanStage]}`}>
-                    {analysis.suggestedKanbanStage}
+        {/* ── Task Content ── */}
+        {task && !taskLoading && (
+          <>
+            {/* Title + meta */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-mono text-muted-foreground">{task.idReadable || task.id}</span>
+                {status && (
+                  <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium bg-zinc-500/20 text-zinc-300 border-zinc-500/30">
+                    {status}
                   </span>
-                  <p className="text-xs text-muted-foreground">{analysis.kanbanStageReason}</p>
-                </div>
-              </SectionCard>
-
-              <SectionCard title="Environment">
-                <div className="space-y-1">
-                  <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-bold ${ENV_COLORS[analysis.environmentMapping] ?? "bg-muted"}`}>
-                    {analysis.environmentMapping}
-                  </span>
-                  <p className="text-xs text-muted-foreground">{analysis.environmentReason}</p>
-                </div>
-              </SectionCard>
-            </div>
-
-            {/* Technical notes */}
-            <SectionCard title="Technical Notes">
-              <BulletList items={analysis.technicalNotes} />
-            </SectionCard>
-
-            {/* Risks */}
-            <SectionCard title="Risks / Blockers">
-              <BulletList items={analysis.risksBlockers} />
-            </SectionCard>
-
-            {/* Kanban automation hint */}
-            <div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-                  Kanban Automation Hint
-                </p>
-                <p className="text-sm text-muted-foreground">Move this card to:</p>
+                )}
+                {youtrackUrl && (
+                  <a
+                    href={`${youtrackUrl}/issue/${task.idReadable || task.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-primary underline underline-offset-4 hover:text-primary/80"
+                  >
+                    Open in YouTrack ↗
+                  </a>
+                )}
               </div>
-              <span className={`inline-flex items-center rounded-full border px-4 py-2 text-sm font-bold ${STAGE_COLORS[analysis.kanbanAutomationHint]}`}>
-                {analysis.kanbanAutomationHint}
-              </span>
-            </div>
+              <h1 className="text-xl font-bold leading-snug">{task.summary}</h1>
 
-            {/* Actions */}
-            <div className="flex gap-3 flex-wrap pt-2">
-              <button
-                onClick={runAnalysis}
-                className="rounded-md border border-input px-4 py-2 text-sm hover:bg-accent transition-colors"
-              >
-                ↻ Re-analyze
-              </button>
-              <Link
-                href="/history"
-                className="rounded-md border border-input px-4 py-2 text-sm hover:bg-accent transition-colors"
-              >
-                View History
-              </Link>
-              {youtrackUrl && (
-                <a
-                  href={`${youtrackUrl}/issue/${id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-                >
-                  Open in YouTrack ↗
-                </a>
+              {/* Tags */}
+              {tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {tags.map((tag) => (
+                    <span key={tag} className="text-xs bg-muted rounded px-2 py-0.5 text-muted-foreground">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
-          </div>
+
+            {/* Description */}
+            {task.description && (
+              <SectionCard title="Description">
+                <p className="text-sm leading-relaxed whitespace-pre-wrap">{task.description}</p>
+              </SectionCard>
+            )}
+
+            {/* Comments */}
+            {comments.length > 0 && (
+              <SectionCard title={`Comments (${comments.length})`}>
+                <div className="space-y-3">
+                  {comments.map((c) => (
+                    <div key={c.id} className="space-y-0.5">
+                      <p className="text-xs font-medium text-muted-foreground">{c.author?.name ?? "Unknown"}</p>
+                      <p className="text-sm leading-relaxed">{c.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </SectionCard>
+            )}
+
+            {/* AI Analysis section */}
+            {!analysis && !analysisLoading && (
+              <div className="rounded-lg border border-dashed border-border p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium">AI Analysis</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {aiConfigured
+                      ? "Run AI analysis to get task breakdown, step-by-step plan, and Kanban suggestions."
+                      : "AI Provider not configured. Go to Settings → AI Provider to set up."}
+                  </p>
+                </div>
+                {aiConfigured ? (
+                  <button
+                    onClick={runAnalysis}
+                    className="shrink-0 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                  >
+                    🤖 Analyze with AI
+                  </button>
+                ) : (
+                  <Link
+                    href="/settings"
+                    className="shrink-0 rounded-md border border-input px-4 py-2 text-sm hover:bg-accent transition-colors"
+                  >
+                    Go to Settings →
+                  </Link>
+                )}
+              </div>
+            )}
+
+            {/* Analysis loading */}
+            {analysisLoading && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                  Analyzing task with AI…
+                </div>
+                {[...Array(4)].map((_, i) => (
+                  <div key={i} className="h-24 rounded-lg bg-muted animate-pulse" />
+                ))}
+              </div>
+            )}
+
+            {/* Analysis error */}
+            {analysisError && !analysisLoading && (
+              <div className="rounded-md bg-destructive/10 border border-destructive/20 px-4 py-3 text-sm text-destructive space-y-2">
+                <p><strong>Error:</strong> {analysisError}</p>
+                <button onClick={runAnalysis} className="text-xs underline underline-offset-4">Try again</button>
+              </div>
+            )}
+
+            {/* Analysis results */}
+            {analysis && !analysisLoading && (
+              <div className="space-y-4">
+                {/* Top badges row */}
+                <div className="flex flex-wrap gap-2 items-center">
+                  <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${TYPE_COLORS[analysis.taskType] ?? "bg-muted text-muted-foreground"}`}>
+                    {analysis.taskType}
+                  </span>
+                  <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${STAGE_COLORS[analysis.suggestedKanbanStage]}`}>
+                    📍 {analysis.suggestedKanbanStage}
+                  </span>
+                  <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${ENV_COLORS[analysis.environmentMapping] ?? "bg-muted text-muted-foreground"}`}>
+                    🌍 {analysis.environmentMapping}
+                  </span>
+                </div>
+
+                <SectionCard title="Summary">
+                  <p className="text-sm leading-relaxed">{analysis.summary}</p>
+                </SectionCard>
+
+                <SectionCard title="What Needs to Be Done">
+                  <BulletList items={analysis.whatNeedsToBeDone} />
+                </SectionCard>
+
+                <SectionCard title="Step-by-Step Plan">
+                  <NumberedList items={analysis.stepByStepPlan} />
+                </SectionCard>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <SectionCard title="Suggested Kanban Stage">
+                    <div className="space-y-1">
+                      <span className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-bold ${STAGE_COLORS[analysis.suggestedKanbanStage]}`}>
+                        {analysis.suggestedKanbanStage}
+                      </span>
+                      <p className="text-xs text-muted-foreground">{analysis.kanbanStageReason}</p>
+                    </div>
+                  </SectionCard>
+
+                  <SectionCard title="Environment">
+                    <div className="space-y-1">
+                      <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-bold ${ENV_COLORS[analysis.environmentMapping] ?? "bg-muted"}`}>
+                        {analysis.environmentMapping}
+                      </span>
+                      <p className="text-xs text-muted-foreground">{analysis.environmentReason}</p>
+                    </div>
+                  </SectionCard>
+                </div>
+
+                <SectionCard title="Technical Notes">
+                  <BulletList items={analysis.technicalNotes} />
+                </SectionCard>
+
+                <SectionCard title="Risks / Blockers">
+                  <BulletList items={analysis.risksBlockers} />
+                </SectionCard>
+
+                <div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                      Kanban Automation Hint
+                    </p>
+                    <p className="text-sm text-muted-foreground">Move this card to:</p>
+                  </div>
+                  <span className={`inline-flex items-center rounded-full border px-4 py-2 text-sm font-bold ${STAGE_COLORS[analysis.kanbanAutomationHint]}`}>
+                    {analysis.kanbanAutomationHint}
+                  </span>
+                </div>
+
+                <div className="flex gap-3 flex-wrap pt-2">
+                  <button
+                    onClick={runAnalysis}
+                    className="rounded-md border border-input px-4 py-2 text-sm hover:bg-accent transition-colors"
+                  >
+                    ↻ Re-analyze
+                  </button>
+                  <Link
+                    href="/history"
+                    className="rounded-md border border-input px-4 py-2 text-sm hover:bg-accent transition-colors"
+                  >
+                    View History
+                  </Link>
+                  {youtrackUrl && (
+                    <a
+                      href={`${youtrackUrl}/issue/${id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                    >
+                      Open in YouTrack ↗
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>

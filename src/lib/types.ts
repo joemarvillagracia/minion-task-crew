@@ -66,6 +66,7 @@ export interface UserSettings {
   youtrack_url: string;
   youtrack_token: string;
   youtrack_project_id: string;
+  youtrack_username: string;
   ai_provider: AIProvider;
   ai_api_key: string;
   ai_model: string;
@@ -78,6 +79,7 @@ export interface UserSettingsInput {
   youtrack_url: string;
   youtrack_token: string;
   youtrack_project_id: string;
+  youtrack_username: string;
   ai_provider: AIProvider;
   ai_api_key: string;
   ai_model: string;

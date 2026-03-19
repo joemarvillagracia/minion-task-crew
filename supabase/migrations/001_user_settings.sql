@@ -1,9 +1,10 @@
 -- User settings table: stores YouTrack credentials and AI config per user
 CREATE TABLE IF NOT EXISTS public.user_settings (
-  id          uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  id                  uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   youtrack_url        text NOT NULL DEFAULT '',
   youtrack_token      text NOT NULL DEFAULT '',
   youtrack_project_id text NOT NULL DEFAULT '',
+  youtrack_username   text NOT NULL DEFAULT '',
   ai_provider         text NOT NULL DEFAULT 'openai',
   ai_api_key          text NOT NULL DEFAULT '',
   ai_model            text NOT NULL DEFAULT 'gpt-4o',

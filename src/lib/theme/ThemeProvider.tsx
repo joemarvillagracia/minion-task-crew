@@ -6,11 +6,13 @@ type Theme = "dark" | "light";
 
 interface ThemeContextValue {
   theme: Theme;
+  mounted: boolean;
   toggleTheme: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: "dark",
+  mounted: false,
   toggleTheme: () => {},
 });
 
@@ -21,16 +23,21 @@ function applyTheme(t: Theme) {
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // Lazy initializer reads localStorage once on mount — no effect needed for init
-  const [theme, setTheme] = useState<Theme>(() => {
-    if (typeof window === "undefined") return "dark";
-    return (localStorage.getItem("mtc-theme") as Theme) ?? "dark";
-  });
+  // Always start with "dark" on server; read localStorage after mount to avoid hydration mismatch
+  const [theme, setTheme] = useState<Theme>("dark");
+  const [mounted, setMounted] = useState(false);
 
-  // Sync DOM class whenever theme changes
   useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+    const saved = (localStorage.getItem("mtc-theme") as Theme) ?? "dark";
+    setTheme(saved);
+    setMounted(true);
+    applyTheme(saved);
+  }, []);
+
+  // Sync DOM class whenever theme changes (after mount)
+  useEffect(() => {
+    if (mounted) applyTheme(theme);
+  }, [theme, mounted]);
 
   function toggleTheme() {
     const next: Theme = theme === "dark" ? "light" : "dark";
@@ -39,7 +46,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, mounted, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );

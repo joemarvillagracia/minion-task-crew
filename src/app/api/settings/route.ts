@@ -12,7 +12,7 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from("user_settings")
-      .select("id, youtrack_url, youtrack_project_id, ai_provider, ai_model, ai_base_url, updated_at")
+      .select("id, youtrack_url, youtrack_project_id, youtrack_username, ai_provider, ai_model, ai_base_url, updated_at")
       .eq("id", user.id)
       .single();
 
@@ -41,6 +41,7 @@ export async function POST(req: Request) {
         youtrack_url: body.youtrack_url,
         youtrack_token: body.youtrack_token,
         youtrack_project_id: body.youtrack_project_id,
+        youtrack_username: body.youtrack_username || "",
         ai_provider: body.ai_provider,
         ai_api_key: body.ai_api_key,
         ai_model: body.ai_model,
